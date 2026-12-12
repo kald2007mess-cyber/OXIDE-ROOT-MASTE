@@ -11,7 +11,7 @@ import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
-import android.net.wifi.WifiManager;
+import android.provider.Settings;
 import android.text.format.Formatter;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
@@ -33,10 +33,10 @@ public class MainActivity extends Activity {
     private int progress=0;
     private boolean scanned=false, scanning=false;
     private String report="";
-    private final String[] stageNames={"DEVICE INFORMATION","ANDROID VERSION","NETWORK ANALYSIS","ROOT INDICATORS","PUBLIC IP CHECK","FINALIZING REPORT"};
-    private final String[] stageStates={"WAITING","WAITING","WAITING","WAITING","WAITING","WAITING"};
-    private final String[] cardNames={"DEVICE MODEL","ANDROID","LOCAL IP","PUBLIC IP","ROOT STATUS","NETWORK"};
-    private String[] cardValues={"Not scanned","Not scanned","Not scanned","Not scanned","Not scanned","Not scanned"};
+    private final String[] stageNames={"DEVICE INFORMATION","ANDROID VERSION","NETWORK ANALYSIS","VPN / PROXY CHECK","ROOT INDICATORS","GOOGLE PLAY SERVICES","DATE & TIME SETTINGS","PUBLIC IP CHECK","FINALIZING REPORT"};
+    private final String[] stageStates={"WAITING","WAITING","WAITING","WAITING","WAITING","WAITING","WAITING","WAITING","WAITING"};
+    private final String[] cardNames={"DEVICE MODEL","ANDROID","LOCAL IP","PUBLIC IP","ROOT INDICATORS","NETWORK","VPN / PROXY","GOOGLE PLAY SERVICES","DATE & TIME"};
+    private String[] cardValues={"Not scanned","Not scanned","Not scanned","Not scanned","Not scanned","Not scanned","Not scanned","Not scanned","Not scanned"};
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);build();}
     private GradientDrawable shape(int color,int stroke,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
         TextView subtitle=txt("ADVANCED SYSTEM DIAGNOSTICS",10,LILAC);subtitle.setLetterSpacing(.13f);subtitle.setGravity(Gravity.CENTER);root.addView(subtitle);
         scanOrb=new ScanOrb(this);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(dp(220),dp(220));op.gravity=Gravity.CENTER;op.topMargin=dp(24);op.bottomMargin=dp(10);root.addView(scanOrb,op);
         scanOrb.setOnClickListener(v->{if(!scanning){if(!scanned)startScan();else showConfirm();}});
-        scanLabel=txt("START SCANNING",11,GREEN);scanLabel.setTypeface(null,1);scanLabel.setGravity(Gravity.CENTER);root.addView(scanLabel);
+        scanLabel=txt("CHECK BAN CAUSES",11,GREEN);scanLabel.setTypeface(null,1);scanLabel.setGravity(Gravity.CENTER);root.addView(scanLabel);
         status=txt("●  SYSTEM READY",10,LILAC);status.setGravity(Gravity.CENTER);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(8);root.addView(status,sp);
         LinearLayout progressHead=new LinearLayout(this);progressHead.setGravity(Gravity.CENTER_VERTICAL);progressHead.setPadding(0,dp(25),0,dp(9));
         TextView pl=txt("SCAN PROGRESS",10,WHITE);pl.setTypeface(null,1);progressHead.addView(pl,new LinearLayout.LayoutParams(0,-2,1));
@@ -79,25 +79,32 @@ public class MainActivity extends Activity {
     private void renderCards(){cards.removeAllViews();for(int i=0;i<cardNames.length;i+=2){LinearLayout row=new LinearLayout(this);row.setOrientation(0);for(int j=i;j<Math.min(i+2,cardNames.length);j++){final int k=j;LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(12),dp(12),dp(8),dp(12));box.setBackground(shape(PANEL,Color.rgb(92,48,126),13));TextView label=txt(cardNames[j],9,LILAC);label.setTypeface(null,1);box.addView(label);TextView value=txt(cardValues[j],12,WHITE);value.setTypeface(null,1);value.setMaxLines(2);LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,-2);vp.topMargin=dp(7);box.addView(value,vp);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(76),1);if(j%2==0)bp.rightMargin=dp(6);else bp.leftMargin=dp(6);row.addView(box,bp);}LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);rlp.bottomMargin=dp(9);cards.addView(row,rlp);}}
     private boolean hasRootFiles(){String[] paths={"/system/bin/su","/system/xbin/su","/sbin/su","/system/app/Superuser.apk","/system/bin/.ext/.su"};for(String p:paths)if(new File(p).exists())return true;return false;}
     private String localIp(){try{Enumeration<NetworkInterface> interfaces=NetworkInterface.getNetworkInterfaces();while(interfaces!=null&&interfaces.hasMoreElements()){NetworkInterface ni=interfaces.nextElement();if(!ni.isUp()||ni.isLoopback())continue;Enumeration<InetAddress> addresses=ni.getInetAddresses();while(addresses.hasMoreElements()){InetAddress a=addresses.nextElement();if(a instanceof Inet4Address&&!a.isLoopbackAddress()&&!a.isLinkLocalAddress()){String ip=a.getHostAddress();if(ip!=null&&!ip.startsWith("0."))return ip;}}}}catch(Exception ignored){}return "Unavailable";}
-    private String network(){try{ConnectivityManager cm=(ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);if(cm==null)return "Unavailable";Network n=cm.getActiveNetwork();NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);if(c==null||!c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))return "Offline";if(c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))return "Wi-Fi";if(c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))return "Mobile data";if(c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))return "Ethernet";return "Connected (other)";}catch(Exception e){return "Unavailable";}}
+    private NetworkCapabilities activeCaps(){try{ConnectivityManager cm=(ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);Network n=cm==null?null:cm.getActiveNetwork();return cm==null||n==null?null:cm.getNetworkCapabilities(n);}catch(Exception e){return null;}}
+    private String network(){NetworkCapabilities c=activeCaps();if(c==null||!c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))return "Offline / unavailable";if(c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))return "Wi-Fi";if(c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))return "Mobile data";if(c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))return "Ethernet";return "Connected (other)";}
+    private String vpnProxy(){NetworkCapabilities c=activeCaps();boolean vpn=c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN);String host=System.getProperty("http.proxyHost");boolean proxy=host!=null&&!host.trim().isEmpty();return "VPN: "+(vpn?"Detected":"Not detected")+" | Proxy: "+(proxy?"Configured":"Not detected");}
+    private String playServices(){try{getPackageManager().getPackageInfo("com.google.android.gms",0);return "Installed";}catch(Exception e){return "Not found / unavailable";}}
+    private String dateTimeSetting(){try{return Settings.Global.getInt(getContentResolver(),Settings.Global.AUTO_TIME,0)==1?"Automatic time ON":"Automatic time OFF";}catch(Exception e){return "Unavailable";}}
     private String publicIp(){HttpURLConnection c=null;try{c=(HttpURLConnection)new URL("https://api.ipify.org").openConnection();c.setConnectTimeout(4500);c.setReadTimeout(4500);BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream()));String s=r.readLine();r.close();return s==null?"Unavailable":s;}catch(Exception e){return "Unavailable";}finally{if(c!=null)c.disconnect();}}
     private void updateScanProgress(int value){progress=Math.max(0,Math.min(100,value));progressLabel.setText(progress+"%");progressTrack.removeAllViews();View fill=new View(MainActivity.this);fill.setBackground(shape(PURPLE,LILAC,20));int width=(int)(getResources().getDisplayMetrics().widthPixels*.88f*progress/100f);progressTrack.addView(fill,new LinearLayout.LayoutParams(Math.max(0,width),dp(8)));}
     private void markStage(int index,String state,int percent){handler.post(()->{setStage(index,state);updateScanProgress(percent);});}
     private void pauseScan(){try{Thread.sleep(700);}catch(InterruptedException e){Thread.currentThread().interrupt();}}
-    private void startScan(){scanning=true;scanned=false;progress=0;updateScanProgress(0);scanOrb.setMode(1);scanLabel.setText("SCANNING DEVICE...");status.setText("OXIDE / SCANNING");status.setTextColor(LILAC);for(int i=0;i<stageStates.length;i++)setStage(i,"WAITING");cardValues=new String[]{"Waiting for scan...","Waiting for scan...","Waiting for scan...","Waiting for scan...","Waiting for scan...","Waiting for scan..."};cards.setVisibility(View.GONE);
-        new Thread(()->{String[] vals=new String[6];try{
-            markStage(0,"SCANNING",2);pauseScan();vals[0]=Build.MANUFACTURER+" "+Build.MODEL;markStage(0,"COMPLETED",16);
-            markStage(1,"SCANNING",18);pauseScan();vals[1]="Android "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")";markStage(1,"COMPLETED",32);
-            markStage(2,"SCANNING",34);pauseScan();vals[2]=localIp();vals[5]=network();markStage(2,"COMPLETED",50);
-            markStage(3,"SCANNING",52);pauseScan();vals[4]=hasRootFiles()?"Possible root indicators detected":"No common root indicators detected";markStage(3,"COMPLETED",66);
-            markStage(4,"SCANNING",68);pauseScan();vals[3]=publicIp();markStage(4,"COMPLETED",84);
-            markStage(5,"SCANNING",88);pauseScan();String[] names={"DEVICE MODEL","ANDROID","LOCAL IP","PUBLIC IP","ROOT STATUS","NETWORK"};StringBuilder sb=new StringBuilder();for(int i=0;i<vals.length;i++)sb.append(names[i]).append(": ").append(vals[i]==null?"Unavailable":vals[i]).append("\n");String result=sb.toString();markStage(5,"COMPLETED",100);
-            handler.post(()->{report=result;cardValues=vals;renderCards();cards.setVisibility(View.VISIBLE);scanning=false;scanned=true;scanOrb.setMode(2);scanLabel.setText("GENERATE DIAGNOSTIC REPORT");status.setText("✓  SCAN COMPLETED");status.setTextColor(GREEN);});
+    private void startScan(){scanning=true;scanned=false;progress=0;updateScanProgress(0);scanOrb.setMode(1);scanLabel.setText("CHECKING BAN INDICATORS...");status.setText("OXIDE / SCANNING");status.setTextColor(LILAC);for(int i=0;i<stageStates.length;i++)setStage(i,"WAITING");cardValues=new String[]{"Waiting...","Waiting...","Waiting...","Waiting...","Waiting...","Waiting...","Waiting...","Waiting...","Waiting..."};cards.setVisibility(View.GONE);
+        new Thread(()->{String[] vals=new String[9];try{
+            markStage(0,"SCANNING",2);pauseScan();vals[0]=Build.MANUFACTURER+" "+Build.MODEL;markStage(0,"COMPLETED",11);
+            markStage(1,"SCANNING",13);pauseScan();vals[1]="Android "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")";markStage(1,"COMPLETED",22);
+            markStage(2,"SCANNING",24);pauseScan();vals[2]=localIp();vals[5]=network();markStage(2,"COMPLETED",33);
+            markStage(3,"SCANNING",35);pauseScan();vals[6]=vpnProxy();markStage(3,"COMPLETED",44);
+            markStage(4,"SCANNING",46);pauseScan();vals[4]=hasRootFiles()?"Possible root indicators detected":"No common root indicators detected";markStage(4,"COMPLETED",55);
+            markStage(5,"SCANNING",57);pauseScan();vals[7]=playServices();markStage(5,"COMPLETED",66);
+            markStage(6,"SCANNING",68);pauseScan();vals[8]=dateTimeSetting();markStage(6,"COMPLETED",77);
+            markStage(7,"SCANNING",79);pauseScan();vals[3]=publicIp();markStage(7,"COMPLETED",88);
+            markStage(8,"SCANNING",92);pauseScan();String[] names={"DEVICE MODEL","ANDROID","LOCAL IP","PUBLIC IP","ROOT INDICATORS","NETWORK","VPN / PROXY","GOOGLE PLAY SERVICES","DATE & TIME"};StringBuilder sb=new StringBuilder();for(int i=0;i<vals.length;i++)sb.append(names[i]).append(": ").append(vals[i]==null?"Unavailable":vals[i]).append("\n");sb.append("\nIMPORTANT: These are diagnostic indicators only. They do not prove why a game ban was issued.");String result=sb.toString();markStage(8,"COMPLETED",100);
+            handler.post(()->{report=result;cardValues=vals;renderCards();cards.setVisibility(View.VISIBLE);scanning=false;scanned=true;scanOrb.setMode(2);scanLabel.setText("VIEW DIAGNOSTIC REPORT");status.setText("✓  SCAN COMPLETED");status.setTextColor(GREEN);});
         }catch(Exception e){handler.post(()->{scanning=false;status.setText("SCAN ERROR — TRY AGAIN");status.setTextColor(Color.RED);scanLabel.setText("RETRY SCAN");scanOrb.setMode(0);});}}).start();}
 
     private void setStage(int i,String value){for(int j=0;j<root.getChildCount();j++){View v=root.getChildAt(j);if(v instanceof LinearLayout)findStage((LinearLayout)v,i,value);}}
     private void findStage(LinearLayout l,int i,String value){for(int j=0;j<l.getChildCount();j++){View v=l.getChildAt(j);if(v instanceof TextView&&("stage"+i).equals(v.getTag())){String shown="COMPLETED".equals(value)?"✅  COMPLETED":("SCANNING".equals(value)?"♻️  SCANNING":"—  WAITING");((TextView)v).setText(shown);((TextView)v).setTextColor("COMPLETED".equals(value)?GREEN:("SCANNING".equals(value)?LILAC:Color.GRAY));}else if(v instanceof LinearLayout)findStage((LinearLayout)v,i,value);}}
-    private void showConfirm(){new AlertDialog.Builder(this).setTitle("BAN DIAGNOSTICS").setMessage("هل تريد إنشاء تقرير تشخيصي لمراجعة مشكلة الحظر؟\n\nالتقرير للمراجعة مع الدعم الرسمي فقط ولا يزيل حظر الخادم.").setNegativeButton("CANCEL",null).setPositiveButton("GENERATE REPORT",(d,w)->showReport()).show();}
+    private void showConfirm(){new AlertDialog.Builder(this).setTitle("BAN REVIEW DIAGNOSTICS").setMessage("هل تريد إنشاء تقرير تشخيصي لمراجعة مشكلة الحظر؟\n\nسيتم فحص مؤشرات الجهاز والشبكة والإعدادات. التقرير لا يزيل حظر الخادم ولا يغيّر معرّفات الجهاز أو الشبكة.").setNegativeButton("CANCEL",null).setPositiveButton("GENERATE REPORT",(d,w)->showReport()).show();}
     private void showReport(){new AlertDialog.Builder(this).setTitle("DEVICE DIAGNOSTIC REPORT").setMessage(report+"\nDiagnostic report only. No device identifiers were changed and no ban bypass was performed.").setNegativeButton("CLOSE",null).setPositiveButton("SHARE REPORT",(d,w)->shareReport()).show();}
     private void shareReport(){Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_SUBJECT,"OXIDE ROOT MASTER - Diagnostic Report");i.putExtra(Intent.EXTRA_TEXT,report+"\nDiagnostic report only; contact official game support for ban review.");startActivity(Intent.createChooser(i,"Share diagnostic report"));}
     private class ScanOrb extends View{
@@ -109,8 +116,8 @@ public class MainActivity extends Activity {
             p.setStrokeWidth(dp(3));p.setColor(mode==2?BLUE:GREEN);p.setShadowLayer(dp(13),0,0,mode==2?BLUE:GREEN);c.drawArc(cx-r+5,cy-r+5,cx+r-5,cy+r-5,angle,mode==1?275:315,false,p);p.clearShadowLayer();
             p.setStrokeWidth(dp(1));p.setColor(PURPLE);c.drawCircle(cx,cy,r-13,p);c.drawCircle(cx,cy,r-24,p);
             p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(18,11,28));c.drawCircle(cx,cy,r-27,p);
-            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(mode==2?BLUE:GREEN);p.setTextSize(dp(24));c.drawText(mode==2?"BAN":"SCAN",cx,cy+dp(3),p);
-            p.setTextSize(dp(9));p.setColor(LILAC);p.setTypeface(Typeface.DEFAULT);c.drawText(mode==1?"ANALYZING":mode==2?"GENERATE REPORT":"START SCANNING",cx,cy+dp(25),p);
+            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(mode==2?BLUE:GREEN);p.setTextSize(dp(24));c.drawText(mode==2?"REPORT":"CHECK",cx,cy+dp(3),p);
+            p.setTextSize(dp(9));p.setColor(LILAC);p.setTypeface(Typeface.DEFAULT);c.drawText(mode==1?"ANALYZING":mode==2?"VIEW REPORT":"CHECK BAN",cx,cy+dp(25),p);
             p.setColor(mode==2?BLUE:GREEN);p.setStyle(Paint.Style.FILL);for(int i=0;i<8;i++){double a=Math.toRadians(angle+i*45);float x=cx+(float)Math.cos(a)*(r-5),y=cy+(float)Math.sin(a)*(r-5);c.drawCircle(x,y,dp(2),p);}
         }
     }
