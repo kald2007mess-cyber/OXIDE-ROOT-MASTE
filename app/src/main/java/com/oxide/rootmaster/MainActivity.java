@@ -35,7 +35,8 @@ public class MainActivity extends Activity {
     private TextView status, progressLabel, scanLabel;
     private ScanOrb scanOrb;
     private int progress=0;
-    private boolean scanned=false, scanning=false;
+    private boolean scanned=false, scanning=false, awaitingNetworkReturn=false;
+    private String beforeLocalIp="Unavailable", beforePublicIp="Unavailable";
     private String report="";
     private final String[] stageNames={"DEVICE INFORMATION","ANDROID VERSION","NETWORK ANALYSIS","VPN / PROXY CHECK","ROOT INDICATORS","GOOGLE PLAY SERVICES","DATE & TIME SETTINGS","PUBLIC IP CHECK","FINALIZING REPORT"};
     private final String[] stageStates={"WAITING","WAITING","WAITING","WAITING","WAITING","WAITING","WAITING","WAITING","WAITING"};
@@ -58,8 +59,8 @@ public class MainActivity extends Activity {
         TextView title=txt("DEVICE SCANNER",23,WHITE);title.setTypeface(null,1);title.setGravity(Gravity.CENTER);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=dp(24);root.addView(title,tp);
         TextView subtitle=txt("ADVANCED SYSTEM DIAGNOSTICS",10,LILAC);subtitle.setLetterSpacing(.13f);subtitle.setGravity(Gravity.CENTER);root.addView(subtitle);
         scanOrb=new ScanOrb(this);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(dp(220),dp(220));op.gravity=Gravity.CENTER;op.topMargin=dp(24);op.bottomMargin=dp(10);root.addView(scanOrb,op);
-        scanOrb.setOnClickListener(v->{if(!scanning){if(!scanned)showPermissionInfo();else showConfirm();}});
-        scanLabel=txt("START DEVICE SCAN",11,GREEN);scanLabel.setTypeface(null,1);scanLabel.setGravity(Gravity.CENTER);root.addView(scanLabel);
+        scanOrb.setOnClickListener(v->{if(!scanning)showChangeConfirm();});
+        scanLabel=txt("START IP CHANGE CHECK",11,GREEN);scanLabel.setTypeface(null,1);scanLabel.setGravity(Gravity.CENTER);root.addView(scanLabel);
         status=txt("●  SYSTEM READY",10,LILAC);status.setGravity(Gravity.CENTER);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(8);root.addView(status,sp);
         feedback=new LinearLayout(this);feedback.setOrientation(1);LinearLayout.LayoutParams fbp=new LinearLayout.LayoutParams(-1,-2);fbp.topMargin=dp(10);root.addView(feedback,fbp);
         LinearLayout progressHead=new LinearLayout(this);progressHead.setGravity(Gravity.CENTER_VERTICAL);progressHead.setPadding(0,dp(25),0,dp(9));
@@ -71,12 +72,6 @@ public class MainActivity extends Activity {
         View gap=new View(this);quick.addView(gap,new LinearLayout.LayoutParams(dp(10),1));
         quick.addView(quickCard("⬡","SECURITY","ANALYSIS"),new LinearLayout.LayoutParams(0,-2,1));
 
-        TextView manageTitle=txt("IP & DEVICE MANAGEMENT",12,WHITE);manageTitle.setTypeface(null,1);LinearLayout.LayoutParams mtp=new LinearLayout.LayoutParams(-1,-2);mtp.topMargin=dp(18);mtp.bottomMargin=dp(9);root.addView(manageTitle,mtp);
-        TextView manageNote=txt("System settings open with your confirmation. Available options depend on Android version, device and network provider.",9,Color.rgb(174,157,190));manageNote.setPadding(0,0,0,dp(10));root.addView(manageNote);
-        addManagementButton(root,"WI-FI / LOCAL NETWORK SETTINGS","android.settings.WIFI_SETTINGS");
-        addManagementButton(root,"PRIVATE DNS SETTINGS","android.settings.PRIVATE_DNS_SETTINGS");
-        addManagementButton(root,"VPN SETTINGS","android.net.vpn.SETTINGS");
-        addManagementButton(root,"GENERAL NETWORK SETTINGS","android.settings.NETWORK_OPERATOR_SETTINGS");
         TextView stageTitle=txt("LIVE SCAN PROCESS",10,LILAC);stageTitle.setTypeface(null,1);LinearLayout.LayoutParams stp=new LinearLayout.LayoutParams(-1,-2);stp.topMargin=dp(15);stp.bottomMargin=dp(9);root.addView(stageTitle,stp);
         LinearLayout stages=new LinearLayout(this);stages.setOrientation(1);stages.setPadding(dp(12),dp(5),dp(12),dp(5));stages.setBackground(shape(PANEL,Color.rgb(66,37,91),15));root.addView(stages);
         for(int i=0;i<stageNames.length;i++){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(3),dp(10),dp(3),dp(10));TextView name=txt(stageNames[i],9,WHITE);name.setTypeface(null,1);row.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView state=txt(stageStates[i],9,LILAC);state.setTag("stage"+i);row.addView(state);stages.addView(row);if(i<stageNames.length-1)addDivider(stages);}
@@ -126,7 +121,28 @@ public class MainActivity extends Activity {
 
     private void setStage(int i,String value){for(int j=0;j<root.getChildCount();j++){View v=root.getChildAt(j);if(v instanceof LinearLayout)findStage((LinearLayout)v,i,value);}}
     private void findStage(LinearLayout l,int i,String value){for(int j=0;j<l.getChildCount();j++){View v=l.getChildAt(j);if(v instanceof TextView&&("stage"+i).equals(v.getTag())){String shown="COMPLETED".equals(value)?"✅  COMPLETED":("SCANNING".equals(value)?"♻️  SCANNING":"—  WAITING");((TextView)v).setText(shown);((TextView)v).setTextColor("COMPLETED".equals(value)?GREEN:("SCANNING".equals(value)?LILAC:Color.GRAY));}else if(v instanceof LinearLayout)findStage((LinearLayout)v,i,value);}}
-    private void showPermissionInfo(){new AlertDialog.Builder(this).setTitle("DIAGNOSTIC PERMISSIONS").setMessage("This scan uses internet access and network status only. Android grants these normal permissions automatically when the app is installed; no location, contacts, phone, or device-ID permission is needed. Continue with the diagnostic scan?").setNegativeButton("CANCEL",null).setPositiveButton("CONTINUE",(d,w)->startScan()).show();}
+    private void showPermissionInfo(){showChangeConfirm();}
+    private void showChangeConfirm(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(18),dp(12),dp(18),dp(8));
+        TextView msg=txt("⚠️ سيتم فتح إعدادات Wi-Fi لتتمكن من إعادة الاتصال أو اختيار شبكة أخرى. بعد عودتك سنقارن Local IP و Public IP قبل العملية وبعدها. لا يستطيع التطبيق فرض عنوان IP يحدده بنفسه؛ التغيير يعتمد على الراوتر ومزود الإنترنت.",13,WHITE);box.addView(msg);
+        TextView timer=txt("انتظر 10 ثوانٍ لتفعيل الموافقة",12,LILAC);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=dp(12);box.addView(timer,tp);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("تأكيد عملية الشبكة").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("موافق (10)",null).create();
+        dialog.setOnShowListener(v->{Button ok=dialog.getButton(AlertDialog.BUTTON_POSITIVE);ok.setEnabled(false);final int[] left={10};ok.setText("موافق ("+left[0]+")");Runnable tick=new Runnable(){public void run(){if(!dialog.isShowing())return;left[0]--;if(left[0]<=0){ok.setEnabled(true);ok.setText("موافق");}else{ok.setText("موافق ("+left[0]+")");handler.postDelayed(this,1000);}}};handler.postDelayed(tick,1000);ok.setOnClickListener(w->{if(!ok.isEnabled())return;dialog.dismiss();beginNetworkCheck();});});
+        dialog.show();
+    }
+    private void beginNetworkCheck(){
+        scanning=true;clearFailure();scanOrb.setMode(1);scanLabel.setText("CHECKING CURRENT IP...");status.setText("♻️  NETWORK CHECK");status.setTextColor(LILAC);updateScanProgress(5);
+        new Thread(()->{beforeLocalIp=localIp();beforePublicIp=publicIp();handler.post(()->{updateScanProgress(20);awaitingNetworkReturn=true;scanning=false;try{startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));}catch(Exception e){awaitingNetworkReturn=false;showFailure("تعذر فتح إعدادات Wi-Fi: "+errorReason(e));}});}).start();
+    }
+    @Override protected void onResume(){super.onResume();if(awaitingNetworkReturn){awaitingNetworkReturn=false;verifyNetworkChange();}}
+    private void verifyNetworkChange(){
+        scanning=true;scanOrb.setMode(1);scanLabel.setText("VERIFYING IP CHANGE...");status.setText("♻️  VERIFYING NETWORK");
+        new Thread(()->{String afterLocal=localIp();String afterPublic=publicIp();boolean localChanged=!beforeLocalIp.equals("Unavailable")&&!beforeLocalIp.equals(afterLocal);boolean publicChanged=!beforePublicIp.equals("Unavailable")&&!beforePublicIp.equals(afterPublic);String details="LOCAL IP: "+beforeLocalIp+" → "+afterLocal+"\nPUBLIC IP: "+beforePublicIp+" → "+afterPublic;
+            handler.post(()->{scanning=false;updateScanProgress(100);scanOrb.setMode(2);scanLabel.setText("IP VERIFICATION RESULT");if(localChanged||publicChanged){status.setText("✓  IP ADDRESS CHANGED");status.setTextColor(GREEN);showSuccess("تم رصد تغيّر فعلي في عنوان IP.\n"+details);}else{status.setText("✕  IP NOT CHANGED");status.setTextColor(Color.RED);showFailure("لم يتغير عنوان IP بعد العودة من إعدادات Wi-Fi.\n"+details+"\nقد يحتاج الراوتر إلى إعادة اتصال أو قد يثبت مزود الإنترنت العنوان.");}});
+        }).start();
+    }
+    private void showSuccess(String message){feedback.removeAllViews();LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(13),dp(12),dp(13),dp(12));panel.setBackground(shape(Color.rgb(10,38,28),GREEN,12));TextView title=txt("✓  تم رصد التغيير",14,GREEN);title.setTypeface(null,1);panel.addView(title);TextView body=txt(message,12,WHITE);body.setTextIsSelectable(true);panel.addView(body);Button copy=new Button(this);copy.setText("نسخ النتيجة");copy.setAllCaps(false);panel.addView(copy);copy.setOnClickListener(v->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("IP result",message));Toast.makeText(this,"تم النسخ",Toast.LENGTH_SHORT).show();});feedback.addView(panel);}
+
     private void showConfirm(){new AlertDialog.Builder(this).setTitle("DEVICE DIAGNOSTIC REPORT").setMessage("Create a report using the latest device and network scan?").setNegativeButton("CANCEL",null).setPositiveButton("VIEW REPORT",(d,w)->showReport()).show();}
     private void showReport(){new AlertDialog.Builder(this).setTitle("DEVICE DIAGNOSTIC REPORT").setMessage(report+"\nDiagnostic report only. No device identifiers were changed and no ban bypass was performed.").setNegativeButton("CLOSE",null).setPositiveButton("SHARE REPORT",(d,w)->shareReport()).show();}
     private void shareReport(){Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_SUBJECT,"OXIDE ROOT MASTER - Diagnostic Report");i.putExtra(Intent.EXTRA_TEXT,report+"\nDiagnostic report only; contact official game support for ban review.");startActivity(Intent.createChooser(i,"Share diagnostic report"));}
@@ -140,7 +156,7 @@ public class MainActivity extends Activity {
             p.setStrokeWidth(dp(1));p.setColor(PURPLE);c.drawCircle(cx,cy,r-13,p);c.drawCircle(cx,cy,r-24,p);
             p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(18,11,28));c.drawCircle(cx,cy,r-27,p);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(mode==2?BLUE:GREEN);p.setTextSize(dp(24));c.drawText(mode==2?"REPORT":"CHECK",cx,cy+dp(3),p);
-            p.setTextSize(dp(9));p.setColor(LILAC);p.setTypeface(Typeface.DEFAULT);c.drawText(mode==1?"ANALYZING":mode==2?"VIEW REPORT":"CHECK BAN",cx,cy+dp(25),p);
+            p.setTextSize(dp(9));p.setColor(LILAC);p.setTypeface(Typeface.DEFAULT);c.drawText(mode==1?"VERIFYING":mode==2?"IP RESULT":"NETWORK IP",cx,cy+dp(25),p);
             p.setColor(mode==2?BLUE:GREEN);p.setStyle(Paint.Style.FILL);for(int i=0;i<8;i++){double a=Math.toRadians(angle+i*45);float x=cx+(float)Math.cos(a)*(r-5),y=cy+(float)Math.sin(a)*(r-5);c.drawCircle(x,y,dp(2),p);}
         }
     }
