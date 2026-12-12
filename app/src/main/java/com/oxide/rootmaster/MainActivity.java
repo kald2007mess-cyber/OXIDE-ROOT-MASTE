@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         TextView title=txt("DEVICE SCANNER",23,WHITE);title.setTypeface(null,1);title.setGravity(Gravity.CENTER);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=dp(24);root.addView(title,tp);
         TextView subtitle=txt("ADVANCED SYSTEM DIAGNOSTICS",10,LILAC);subtitle.setLetterSpacing(.13f);subtitle.setGravity(Gravity.CENTER);root.addView(subtitle);
         scanOrb=new ScanOrb(this);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(dp(220),dp(220));op.gravity=Gravity.CENTER;op.topMargin=dp(24);op.bottomMargin=dp(10);root.addView(scanOrb,op);
-        scanOrb.setOnClickListener(v->{if(!scanning){if(!scanned)startScan();else showConfirm();}});
+        scanOrb.setOnClickListener(v->{if(!scanning){if(!scanned)showPermissionInfo();else showConfirm();}});
         scanLabel=txt("CHECK BAN CAUSES",11,GREEN);scanLabel.setTypeface(null,1);scanLabel.setGravity(Gravity.CENTER);root.addView(scanLabel);
         status=txt("●  SYSTEM READY",10,LILAC);status.setGravity(Gravity.CENTER);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(8);root.addView(status,sp);
         LinearLayout progressHead=new LinearLayout(this);progressHead.setGravity(Gravity.CENTER_VERTICAL);progressHead.setPadding(0,dp(25),0,dp(9));
@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<stageNames.length;i++){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(3),dp(10),dp(3),dp(10));TextView name=txt(stageNames[i],9,WHITE);name.setTypeface(null,1);row.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView state=txt(stageStates[i],9,LILAC);state.setTag("stage"+i);row.addView(state);stages.addView(row);if(i<stageNames.length-1)addDivider(stages);}
         TextView resultTitle=txt("DEVICE DIAGNOSTIC REPORT",13,WHITE);resultTitle.setTypeface(null,1);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(23);rp.bottomMargin=dp(10);root.addView(resultTitle,rp);
         cards=new LinearLayout(this);cards.setOrientation(1);root.addView(cards);
-        renderCards();
+        renderCards();cards.setVisibility(View.GONE);
         TextView foot=txt("OXIDE ROOT MASTER  •  DIAGNOSTICS ONLY",9,Color.rgb(116,99,137));foot.setGravity(Gravity.CENTER);LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.topMargin=dp(20);root.addView(foot,fp);
         setContentView(scroll);
     }
@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
 
     private void setStage(int i,String value){for(int j=0;j<root.getChildCount();j++){View v=root.getChildAt(j);if(v instanceof LinearLayout)findStage((LinearLayout)v,i,value);}}
     private void findStage(LinearLayout l,int i,String value){for(int j=0;j<l.getChildCount();j++){View v=l.getChildAt(j);if(v instanceof TextView&&("stage"+i).equals(v.getTag())){String shown="COMPLETED".equals(value)?"✅  COMPLETED":("SCANNING".equals(value)?"♻️  SCANNING":"—  WAITING");((TextView)v).setText(shown);((TextView)v).setTextColor("COMPLETED".equals(value)?GREEN:("SCANNING".equals(value)?LILAC:Color.GRAY));}else if(v instanceof LinearLayout)findStage((LinearLayout)v,i,value);}}
+    private void showPermissionInfo(){new AlertDialog.Builder(this).setTitle("DIAGNOSTIC PERMISSIONS").setMessage("This scan uses internet access and network status only. Android grants these normal permissions automatically when the app is installed; no location, contacts, phone, or device-ID permission is needed. Continue with the diagnostic scan?").setNegativeButton("CANCEL",null).setPositiveButton("CONTINUE",(d,w)->startScan()).show();}
     private void showConfirm(){new AlertDialog.Builder(this).setTitle("BAN REVIEW DIAGNOSTICS").setMessage("هل تريد إنشاء تقرير تشخيصي لمراجعة مشكلة الحظر؟\n\nسيتم فحص مؤشرات الجهاز والشبكة والإعدادات. التقرير لا يزيل حظر الخادم ولا يغيّر معرّفات الجهاز أو الشبكة.").setNegativeButton("CANCEL",null).setPositiveButton("GENERATE REPORT",(d,w)->showReport()).show();}
     private void showReport(){new AlertDialog.Builder(this).setTitle("DEVICE DIAGNOSTIC REPORT").setMessage(report+"\nDiagnostic report only. No device identifiers were changed and no ban bypass was performed.").setNegativeButton("CLOSE",null).setPositiveButton("SHARE REPORT",(d,w)->shareReport()).show();}
     private void shareReport(){Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_SUBJECT,"OXIDE ROOT MASTER - Diagnostic Report");i.putExtra(Intent.EXTRA_TEXT,report+"\nDiagnostic report only; contact official game support for ban review.");startActivity(Intent.createChooser(i,"Share diagnostic report"));}
